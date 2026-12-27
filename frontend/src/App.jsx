@@ -1,192 +1,228 @@
-﻿
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const paths = {
+  book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  add: "M12 5v14M5 12h14",
+  upload: "M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",
+  send: "M12 20V4m-7 7 7-7 7 7",
+  file: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6",
+  arrow: "M6 18 18 6M6 6h12v12",
+  menu: "M3 6h18M3 12h18M3 18h18",
+  close: "M6 6l12 12M6 18 18 6",
+  sun: "M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+  clock: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2",
+  bag: "M3 7h18v13H3zM8 7V4h8v3M3 12q9 4 18 0M12 12v4",
+};
+function Icon({ name }) {
+  return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d={paths[name]} />
+  </svg>;
+}
+
+function Books() {
+  return <svg className="art" viewBox="0 0 220 132" aria-hidden="true">
+    <ellipse cx="112" cy="115" rx="88" ry="8" fill="#eae7de"/>
+    <circle cx="129" cy="60" r="50" fill="#fae9c7"/>
+    <g stroke="#193f37" strokeWidth="2.4" strokeLinejoin="round">
+      {["#235b51","#eda478","#9dc8b4"].map((fill,i) =>
+        <g key={fill} transform={["translate(46 91)","translate(58 67)","translate(40 46) rotate(-7)"][i]}>
+          <path fill={fill} d="M10 0h105v24H10Q-4 12 10 0Z"/>
+          <path fill="#fffaf0" d="M23 4h90v16H23Q13 12 23 4Z"/>
+          <path strokeWidth="1" opacity=".5" d="M27 10h80m-53 5h51"/>
+          {i===1 && <path fill="#df6736" d="M80 12h12v22l-6-5-6 5z"/>}
+        </g>)}
+    </g>
+    <path fill="#d56636" d="M174 13q1 15 14 16-13 2-14 16-2-14-15-16 13-1 15-16M30 59q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10"/>
+    <path stroke="#255b4e" strokeWidth="2" d="M49 31l-6-10m15 7 1-11M41 38l-10-4m154 26h12m-6-6v12"/>
+  </svg>;
+}
+
+const examples = [
+  ["sun", "How many days of annual leave do employees get?"],
+  ["clock", "What are the office timings?"],
+  ["bag", "Who approves business travel?"],
+];
+
+async function request(path, options) {
+  const response = await fetch(API + path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the request and try again.");
+  return data;
+}
+
+function Answer({ result }) {
+  return <section className="answer">
+    <b><Icon name="book"/> Folio</b>
+    <p>{result.answer}</p>
+    {result.sources.map(source => <details key={source.chunk_id}>
+      <summary>{source.source_id} · {source.filename} {source.page_number ? " · p. " + source.page_number : ""}</summary>
+      <p>{source.text}</p>
+    </details>)}
+    <div className="metrics">
+      {result.context_topic && <span>Topic · {result.context_topic}</span>}
+      <span>Score {result.score?.toFixed(3) ?? "—"}</span>
+      <span>Gemini {result.gemini_called ? "called" : "skipped"}</span>
+      <span>{Math.round(result.latency_ms)} ms</span>
+    </div>
+    {["provider_error","missing_credentials"].includes(result.reason) &&
+      <small>Answer generation is unavailable. Check the backend configuration or try later.</small>}
+  </section>;
+}
 
 export default function App() {
   const [documents, setDocuments] = useState([]);
-  const [file, setFile] = useState(null);
+  const [connected, setConnected] = useState(null);
+  const [turns, setTurns] = useState([]);
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const picker = useRef(null);
+  const replace = useRef(null);
+  const input = useRef(null);
+  const feed = useRef(null);
 
-  async function request(path, options = {}) {
-    const response = await fetch(`${API}${path}`, options);
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.detail || "Request failed");
-    }
-
-    return data;
-  }
-
-  async function refreshDocuments() {
+  async function refresh(signal) {
     try {
-      const data = await request("/documents/");
+      const data = await request("/documents/", {signal});
       setDocuments(data.documents);
-    } catch (err) {
-      setError(err.message);
+      setConnected(true);
+    } catch {
+      if (!signal?.aborted) setConnected(false);
     }
   }
-
   useEffect(() => {
-    refreshDocuments();
+    const controller = new AbortController();
+    const timer = setTimeout(() => refresh(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
+  useEffect(() => { feed.current.scrollTop = feed.current.scrollHeight; }, [turns, busy]);
 
-  async function uploadDocument(event) {
-    event.preventDefault();
-    if (!file) return;
+  function pick(id = null) {
+    replace.current = id;
+    picker.current.multiple = !id;
+    picker.current.click();
+  }
 
-    setBusy(true);
+  async function changeLibrary(files, id) {
+    setBusy("library");
     setError("");
-
-    try {
-      const form = new FormData();
-      form.append("file", file);
-
-      await request("/upload", {
-        method: "POST",
-        body: form,
-      });
-
-      setFile(null);
-      event.target.reset();
-      await refreshDocuments();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
+    const failures = [];
+    if (files) {
+      for (const file of files) {
+        const body = new FormData();
+        body.append("file", file);
+        try {
+          await request(id ? "/documents/" + id : "/upload", {method: id ? "PUT" : "POST", body});
+        } catch (err) { failures.push(file.name + " · " + err.message); }
+      }
+    } else {
+      try { await request("/documents/" + id, {method: "DELETE"}); }
+      catch (err) { failures.push(err.message); }
     }
+    await refresh();
+    setError(failures.join(" "));
+    setBusy("");
+    if (!failures.length) setOpen(false);
   }
 
-  async function deleteDocument(id) {
-    if (!window.confirm("Delete this document and its index?")) return;
-
-    try {
-      await request(`/documents/${id}`, { method: "DELETE" });
-      await refreshDocuments();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function askQuestion(event) {
-    event.preventDefault();
-    if (!question.trim()) return;
-
-    const currentQuestion = question.trim();
-    setMessages((old) => [
-      ...old,
-      { role: "user", text: currentQuestion },
-    ]);
+  async function ask(value) {
+    const query = value.trim();
+    if (!query || busy || !connected || !documents.length) return;
+    const history = turns.slice(-8).map(turn => turn.question);
     setQuestion("");
-    setBusy(true);
+    setBusy("chat");
     setError("");
-
+    setTurns([...turns, {question: query}]);
     try {
       const result = await request("/chat/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: currentQuestion }),
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question: query, history}),
       });
-
-      setMessages((old) => [
-        ...old,
-        { role: "assistant", text: result.answer, sources: result.sources },
-      ]);
+      setTurns([...turns, {question: query, result}]);
     } catch (err) {
+      setTurns(turns);
+      setQuestion(query);
       setError(err.message);
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(""); }
   }
 
-  return (
-    <main className="container">
-      <header>
-        <p className="eyebrow">AI KNOWLEDGE PLATFORM</p>
-        <h1>Ask My Docs</h1>
-        <p>Upload your documents and ask questions grounded in their contents.</p>
-      </header>
-
-      <section className="panel">
-        <h2>Upload documents</h2>
-        <form onSubmit={uploadDocument} className="upload-form">
-          <input
-            type="file"
-            accept=".pdf,.docx,.txt"
-            onChange={(event) => setFile(event.target.files[0] || null)}
-          />
-          <button disabled={!file || busy}>
-            {busy ? "Processing..." : "Upload and index"}
-          </button>
-        </form>
-        <p className="muted">PDF, DOCX or TXT Â· Maximum 10 MB</p>
-      </section>
-
-      <section className="panel">
-        <h2>Your documents ({documents.length})</h2>
-        {documents.length === 0 && <p>No indexed documents yet.</p>}
-        {documents.map((doc) => (
-          <div className="document" key={doc.document_id}>
-            <div>
-              <strong>{doc.filename}</strong>
-              <p className="muted">{doc.chunks} chunks</p>
-            </div>
-            <button
-              className="danger"
-              onClick={() => deleteDocument(doc.document_id)}
-              disabled={busy}
-            >
-              Delete
-            </button>
+  return <main>
+    {open && <button aria-label="Close library" className="shade" onClick={() => setOpen(false)}/>}
+    <aside className={open ? "open" : ""}>
+      <div className="brand"><Icon name="book"/>Folio
+        <button className="mobile" aria-label="Hide library" onClick={() => setOpen(false)}><Icon name="close"/></button>
+      </div>
+      <button className="new" disabled={!!busy} onClick={() => {
+        setTurns([]); setQuestion(""); setError(""); setOpen(false); input.current.focus();
+      }}><Icon name="add"/>New chat</button>
+      <div className="label">Document library <span>{documents.length}</span></div>
+      <div className="library">
+        {connected && !documents.length && <p>Upload your first document to start asking questions.</p>}
+        {documents.map(doc => <details key={doc.document_id}>
+          <summary><Icon name="file"/><span>{doc.filename}
+            <small>{doc.effective ? "Effective " + doc.effective : doc.chunks + " chunks"}</small>
+          </span></summary>
+          <div className="actions">
+            <button disabled={!!busy} onClick={() => pick(doc.document_id)}>Replace</button>
+            <button disabled={!!busy} onClick={() => {
+              if (window.confirm("Delete " + doc.filename + " and its index?")) changeLibrary(null, doc.document_id);
+            }}>Delete</button>
           </div>
-        ))}
-      </section>
-
-      <section className="panel">
-        <h2>Ask a question</h2>
-        <div className="chat">
-          {messages.map((message, index) => (
-            <article className={`message ${message.role}`} key={index}>
-              <strong>{message.role === "user" ? "You" : "AI Assistant"}</strong>
-              <p>{message.text}</p>
-              {message.sources?.length > 0 && (
-                <div className="sources">
-                  <strong>Sources</strong>
-                  {message.sources.map((source) => (
-                    <details key={source.chunk_id}>
-                      <summary>
-                        {source.source_id}: {source.filename}
-                        {source.page_number
-                          ? ` Â· Page ${source.page_number}`
-                          : ""}
-                      </summary>
-                      <p>{source.text}</p>
-                    </details>
-                  ))}
-                </div>
-              )}
-            </article>
-          ))}
-          {busy && <p className="muted">Working on your request...</p>}
-        </div>
-
-        <form onSubmit={askQuestion} className="chat-form">
-          <input
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask something about your documents..."
-          />
-          <button disabled={!question.trim() || busy}>Ask</button>
+        </details>)}
+      </div>
+      <input hidden type="file" ref={picker} accept=".pdf,.docx,.txt" onChange={e => {
+        const files = Array.from(e.target.files);
+        if (files.length) changeLibrary(files, replace.current);
+        e.target.value = "";
+      }}/>
+      <button className="upload" disabled={!!busy} onClick={() => pick()}><Icon name="upload"/>
+        {busy === "library" ? "Updating library…" : "Add documents"}</button>
+      <small>PDF, DOCX or TXT · 10 MB each</small>
+      <button className="status" onClick={() => refresh()} title="Refresh library"><i className={connected ? "online" : ""}/>
+        {connected === null ? "Connecting…" : connected ? "Library connected" : "Offline · Retry connection"}</button>
+    </aside>
+    <section className="workspace">
+      <header><button className="mobile" aria-label="Show library" onClick={() => setOpen(true)}><Icon name="menu"/></button>
+        <strong>Knowledge assistant</strong><span>Context · {Math.min(turns.filter(t => t.result).length,8)} / 8 questions</span>
+      </header>
+      {error && <div role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss"><Icon name="close"/></button></div>}
+      <div className="feed" ref={feed} aria-live="polite">
+        {!turns.length ? <div className="welcome">
+          <Books/>
+          <h1>Ask your <em>library.</em></h1>
+          <p>Find answers in your documents and check the source.</p>
+          {documents.length ? <div className="examples">{examples.map(([icon,text]) =>
+            <button key={icon} disabled={!!busy || !connected} onClick={() => ask(text)}>
+              <Icon name={icon}/>{text}<Icon name="arrow"/>
+            </button>)}</div> : <button className="start" disabled={!!busy} onClick={() => connected ? pick() : refresh()}>
+              <Icon name={connected ? "upload" : "book"}/>{connected ? "Upload documents" : "Connect to library"}</button>}
+        </div> : <div className="thread">{turns.map((turn,i) => <article key={i}>
+          <p className="user">{turn.question}</p>
+          {turn.result ? <Answer result={turn.result}/> : <p className="loading">Searching your library…</p>}
+        </article>)}</div>}
+      </div>
+      <footer>
+        <form onSubmit={e => { e.preventDefault(); ask(question); }}>
+          <textarea ref={input} aria-label="Question" rows="2" maxLength="2000" value={question}
+            placeholder="Ask a question about your documents…" onChange={e => setQuestion(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault(); e.currentTarget.form.requestSubmit();
+              }
+            }}/>
+          <div><button type="button" disabled={!!busy} onClick={() => pick()}><Icon name="add"/>Add files</button>
+            <button className="send" aria-label="Send question" disabled={!!busy || !question.trim() || !connected || !documents.length}>
+              <Icon name="send"/></button></div>
         </form>
-      </section>
-
-      {error && <p className="error">{error}</p>}
-    </main>
-  );
+        <small>Check cited passages before relying on an answer.</small>
+      </footer>
+    </section>
+  </main>;
 }
-

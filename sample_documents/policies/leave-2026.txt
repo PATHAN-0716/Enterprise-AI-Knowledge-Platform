@@ -1,0 +1,5 @@
+Policy: annual-leave
+Effective: 2026-01-01
+
+Employees receive 20 days of paid annual leave per calendar year.
+Submit annual leave requests through the HR portal at least seven days in advance.

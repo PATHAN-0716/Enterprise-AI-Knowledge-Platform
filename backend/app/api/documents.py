@@ -1,19 +1,20 @@
 
-from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile
 
 from backend.app.services.document_processor import extract_document
 from backend.app.services.storage_service import UPLOAD_DIR
-from backend.app.services.rag_service import load_chunks, save_chunks, collection
+from backend.app.services.rag_service import load_chunks, index_lock, collection
+from backend.app.api.upload import ingest, remove_original
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 
 @router.get("/")
 def list_documents():
-    chunks = load_chunks()
+    with index_lock:
+        chunks = load_chunks()
     documents = {}
 
     for chunk in chunks:
@@ -22,6 +23,8 @@ def list_documents():
             "document_id": doc_id,
             "filename": chunk["filename"],
             "chunks": 0,
+            "policy": chunk.get("policy"),
+            "effective": chunk.get("effective"),
         })
         documents[doc_id]["chunks"] += 1
 
@@ -38,26 +41,17 @@ def get_document_text(document_id: UUID):
     return extract_document(matches[0])
 
 
+@router.put("/{document_id}")
+async def update_document(document_id: UUID, file: UploadFile):
+    return await ingest(file, str(document_id))
+
+
 @router.delete("/{document_id}")
 def delete_document(document_id: UUID):
     doc_id = str(document_id)
-    chunks = load_chunks()
-    remaining = [
-        chunk for chunk in chunks
-        if chunk["document_id"] != doc_id
-    ]
-
-    if len(remaining) == len(chunks):
-        raise HTTPException(status_code=404, detail="Document not found.")
-
-    # Remove indexed vectors and metadata from ChromaDB.
-    collection.delete(where={"document_id": doc_id})
-
-    # Remove the document from our BM25 chunk registry.
-    save_chunks(remaining)
-
-    # Remove the original uploaded file.
-    for path in UPLOAD_DIR.glob(f"{doc_id}.*"):
-        path.unlink(missing_ok=True)
-
+    with index_lock:
+        if not collection.get(where={"document_id": doc_id}, limit=1)["ids"]:
+            raise HTTPException(404, "Document not found.")
+        collection.delete(where={"document_id": doc_id})
+        remove_original(doc_id)
     return {"message": "Document deleted successfully", "document_id": doc_id}

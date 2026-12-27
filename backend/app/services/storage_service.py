@@ -1,9 +1,11 @@
+import os
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException, UploadFile
 
-UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
+BASE_DIR = Path(os.environ.get("RAG_DATA_DIR", Path(__file__).resolve().parents[2]))
+UPLOAD_DIR = BASE_DIR / "uploads"
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB

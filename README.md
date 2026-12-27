@@ -1,296 +1,70 @@
-﻿# Enterprise AI Knowledge Platform
+# Enterprise AI Knowledge Platform
 
-An AI-powered knowledge platform that enables users to upload documents, search enterprise knowledge, and receive context-aware answers using Retrieval-Augmented Generation (RAG).
+A FastAPI and React document assistant by Pathan Adilsha Khan. The assignment uses four synthetic HR policies. A verified answer quotes its source. Missing evidence and personal requests return exactly `Please contact support`.
 
-## Overview
+[Live baseline](reports/baseline-live.md) · [Final evaluation](reports/final-20261226-145409-061530.md) · [Run history](reports/runs.md) · [Engineering summary](reports/summary.md) · [Demo script](reports/demo.md) · [Interview notes](reports/interview.md)
 
-The Enterprise AI Knowledge Platform transforms unstructured documents into searchable knowledge. Users can upload documents, retrieve relevant information using hybrid search, and ask natural-language questions through an AI-powered chat interface.
+## Run locally
 
-The application combines semantic search, keyword retrieval, reranking, and a large language model to provide relevant answers grounded in document content.
+Use Python 3.12, Node 22 and a Gemini API key. Run PowerShell from the repository root.
 
-## Key Features
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.app.main:app --port 8000
+```
 
-- **Document Upload:** Upload supported PDF, DOCX, and TXT documents.
-- **Document Processing:** Extract text, split content into chunks, and prepare documents for retrieval.
-- **Semantic Search:** Retrieve relevant information using embedding-based similarity.
-- **Hybrid Retrieval:** Combine semantic search with BM25 keyword-based retrieval.
-- **Reranking:** Improve the relevance of retrieved document chunks using a cross-encoder reranker.
-- **AI-Powered Chat:** Generate context-aware answers using Google's Gemini API.
-- **Source-Grounded Responses:** Use retrieved document context to support answers and citations where available.
-- **REST API:** Expose backend functionality through FastAPI.
-- **Containerized Deployment:** Run the frontend and backend using Docker Compose.
+Before starting the server, set GEMINI_API_KEY through your local secret manager or an ignored backend/app/.env file. GEMINI_MODEL overrides the existing gemini-3.5-flash-lite default. Never put credentials in the frontend. First startup downloads both local models. After caching, HF_HUB_OFFLINE=1 allows retrieval without model downloads. Answer generation still needs network access and may incur charges.
+
+In another terminal run `npm ci --prefix frontend` then `npm run dev --prefix frontend`. Visit http://localhost:5173 or http://localhost:8000/docs. Alternatively, configure the backend environment file and run `docker compose up --build` for http://localhost:3000. Compose mounts backend/uploads and backend/chroma_db. Use a single backend worker.
+
+Upload all four TXT files in [sample_documents/policies](sample_documents/policies) together with Add documents in the Folio sidebar or run this PowerShell loop with the backend running.
+
+```powershell
+Get-ChildItem sample_documents/policies/*.txt | ForEach-Object {
+    curl.exe -sS -F "file=@$($_.FullName)" http://localhost:8000/upload
+}
+```
+
+Ask "How many paid annual leave days do employees get?" and expand S1. Then try "How many leaves do I have left?" and check the Gemini indicator. The evaluator creates its own temporary index and never seeds your running application.
+
+## Using Folio
+
+Open a filename to replace or delete it. Use Add documents for new versions. Ask a suggested question or type your own. Enter sends and Shift+Enter adds a line. Expand the citation to read the evidence. The score is a relevance signal, not a confidence percentage.
+
+[Desktop layout preview](reports/folio-desktop.png) uses sample document metadata for the layout check.
 
 ## Architecture
 
-```text
-                  User
-                   |
-                   v
-          React + Vite Frontend
-                   |
-                   v
-              FastAPI Backend
-                   |
-          +--------+---------+
-          |                  |
-          v                  v
-    Document Upload      Chat / Query
-          |                  |
-          v                  v
-    Text Extraction     Hybrid Retrieval
-          |             /            \
-          v        Semantic Search   BM25
-    Text Chunking           \          /
-          |                  v
-          v               Reranking
-    Embeddings                 |
-          |                    v
-          v               Relevant Chunks
-     ChromaDB                   |
-                               v
-                         Gemini API
-                               |
-                               v
-                         AI Response
-```
+1. React sends PDF, DOCX or TXT uploads up to 10 MB to POST /upload. The storage service writes a UUID filename. SHA-256 detects identical bytes even after renaming. The existing processor extracts page text and DOCX tables.
+2. A versioned policy starts with two lines, for example `Policy: annual-leave` then `Effective: 2026-01-01`. Use the same slug on each revision. The splitter creates 800-character chunks with 120-character overlap. MiniLM embeds only new chunks. Persistent Chroma stores text, embeddings, filename, document ID, digest, page and version together.
+3. POST /chat/ accepts question and optional history, an oldest-first array of up to eight recent questions. The older previous_question field still works. Personal and instruction-manipulation patterns stop early. A short follow-up can borrow the most recent recognized policy topic. The UI shows the inherited topic. New chat and page refresh clear the browser conversation. The server stores no conversation history.
+4. Only the newest effective date at or before the server date per policy enters retrieval. Untagged documents remain eligible. BM25 uses the same Chroma rows as vector search. Reciprocal rank fusion sums 1/(60 + rank) across both lists. The MS MARCO MiniLM cross-encoder reranks up to 20 candidates and returns up to five.
+5. Each excerpt must meet the measured cutoff. With no qualifying evidence the service skips Gemini. Otherwise Gemini selects verbatim evidence lines from JSON. Each line must match its cited excerpt exactly. An invalid answer, missing credentials or provider failure returns the support response. The API reports reason, raw score, generation flag and total milliseconds.
+6. GET /documents/ lists versions. GET /documents/{id}/text extracts the original. PUT /documents/{id} takes multipart field file and returns a **new ID** after successful replacement. Use POST to retain older revisions. DELETE /documents/{id} removes vectors and the original. Removing the latest revision makes its predecessor eligible again. Duplicate bytes or a conflicting policy/date return 409.
 
-## Technology Stack
+Old Chroma rows remain readable. The old chunks.json is no longer read or mounted. Preserve it as a backup. Inspect existing indexes for orphaned rows from previous failed writes. Legacy rows have no policy metadata until reindexed with headers. RAG_DATA_DIR can redirect uploads and Chroma when set before startup.
 
-### Frontend
-- React
-- Vite
-- JavaScript
-- CSS
+## Evaluation and threshold selection
 
-### Backend
-- Python
-- FastAPI
-- Uvicorn
-- Sentence Transformers
-- ChromaDB
-- BM25 (`rank-bm25`)
-- LangChain text splitters
-
-### AI and Retrieval
-- Google Gemini API
-- Sentence embeddings
-- Vector similarity search
-- BM25 keyword retrieval
-- Cross-encoder reranking
-- Retrieval-Augmented Generation (RAG)
-
-### Document Processing
-- PyPDF
-- python-docx
-- Python multipart file handling
-
-### DevOps and Testing
-- Docker
-- Docker Compose
-- Nginx
-- Pytest
-- Git and GitHub
-- GitHub Actions
-
-## Project Structure
-
-```text
-Enterprise-AI-Knowledge-Platform/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-├── .vscode/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── chat.py
-│   │   │   ├── documents.py
-│   │   │   └── upload.py
-│   │   ├── core/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   │   ├── chunks.json
-│   │   │   ├── document_processor.py
-│   │   │   ├── rag_service.py
-│   │   │   └── storage_service.py
-│   │   ├── utils/
-│   │   ├── main.py
-│   │   └── .env
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── App.jsx
-│   │   ├── App.css
-│   │   ├── index.css
-│   │   └── main.jsx
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   ├── package.json
-│   └── vite.config.js
-├── sample_documents/
-├── scripts/
-├── tests/
-├── .dockerignore
-├── .gitignore
-├── docker-compose.yml
-└── README.md
-```
-
-## Prerequisites
-
-- Docker Desktop with Docker Compose
-- Git
-- A Google Gemini API key
-
-For local development without Docker:
-- Python 3.12 or a compatible Python version
-- Node.js and npm
-
-## Configuration
-
-Create or update `backend/app/.env` with your Gemini API key.
-
-```env
-GEMINI_API_KEY=your_gemini_api_key
-```
-
-Use the existing `.env.example` as a reference for the required configuration variables.
-
-**Security:** Never commit your actual `.env` file, API keys, or other secrets to GitHub.
-
-## Run with Docker Compose
-
-Clone the repository:
-
-```bash
-git clone https://github.com/PATHAN-0716/Enterprise-AI-Knowledge-Platform.git
-cd Enterprise-AI-Knowledge-Platform
-```
-
-Configure the backend environment file at:
-
-```text
-backend/app/.env
-```
-
-Add the required environment variables before starting the application.
-
-Build and start the application:
-
-```bash
-docker compose up --build -d
-```
-
-Check running containers:
-
-```bash
-docker compose ps
-```
-
-View backend logs:
-
-```bash
-docker compose logs -f backend
-```
-
-View frontend logs:
-
-```bash
-docker compose logs -f frontend
-```
-
-Stop the application:
-
-```bash
-docker compose down
-```
-
-## Access the Application
-
-| Component | URL |
-|---|---|
-| Frontend | http://localhost:3000 |
-| Backend API | http://localhost:8000 |
-| Health Check | http://localhost:8000/health |
-| API Documentation | http://localhost:8000/docs |
-
-The API documentation is available through FastAPI's Swagger UI when the backend is running.
-
-## Local Development
-
-### Backend
-
-Create and activate a virtual environment from the project root:
+Run from the root with the virtual environment active.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+python -m pytest -q
+python -m scripts.evaluate calibrate
+python -m scripts.evaluate final
+npm run build --prefix frontend
 ```
 
-Install dependencies:
+The [original experiment](reports/calibration.md) used six relevant and six irrelevant prompts separate from the 15 scored questions. Higher raw cross-encoder logits indicate stronger matches. They are unbounded, so a negative value can be relevant. The weakest positive was -0.143691 and the strongest negative was -7.753517. Their midpoint **-3.948604077100754** gives equal margin to the two observations. Equality passes. The [post-filter check](reports/calibrate-20261226-145300-758338.md) yielded a different midpoint of -5.094. The frozen cutoff still separated every calibration case. Recalibrate on representative data when changing corpus or models. Overlapping classes require examining false answers versus refusals.
 
-```powershell
-pip install -r backend/requirements.txt
-```
+The script saves timestamped Markdown tables. Gemini attempts count actual SDK calls including retries. None in the score column means retrieval was skipped. Answerable questions require a case-insensitive expected phrase, a cited source and no obsolete 18-day answer. Unavailable questions require exact support text and zero attempts. The SDK wrapper calls the real provider. To compare a preserved old source tree, use `python -m scripts.evaluate baseline --source PATH_TO_OLD_REPO`.
 
-Configure the environment file, then start the backend:
+## Limits
 
-```powershell
-uvicorn backend.app.main:app --reload
-```
-
-### Frontend
-
-Open another terminal:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Use the local development URL printed by Vite. Ensure the frontend API URL is configured correctly for the backend.
-
-## Testing
-
-Run the backend tests from the project root:
-
-```powershell
-python -m pytest tests -v
-```
-
-The test suite includes document processing, storage, and upload-related tests.
-
-## Data and Persistence
-
-The Docker Compose configuration mounts local directories and files for persistent application data, including:
-
-- Uploaded documents
-- ChromaDB storage
-- Document chunk data
-
-These locations help retain relevant data across container restarts. Keep local data out of version control when it contains private documents, generated indexes, or other sensitive information.
-
-## Future Improvements
-
-- Authentication and role-based access control
-- Multi-user document collections
-- Improved source attribution and citation validation
-- Background document ingestion for large files
-- Retrieval and response evaluation
-- Observability, performance monitoring, and deployment automation
-
-## Author
-
-**Pathan Adilsha Khan**
-
-GitHub: [PATHAN-0716](https://github.com/PATHAN-0716)
+This is a single-process demo for trusted uploaders. It lacks authentication, tenant isolation, OCR and transactional recovery across files and Chroma. BM25 rebuilds per request and the process lock serializes searches and writes. A crash during replacement can leave extra rows. Headers are supplied by uploaders. Historical queries and personal HR lookups are unsupported. Pattern checks can miss attacks or reject benign phrasing. Exact quotes prevent invented wording but cannot prove the quote answers the question. Strict formatting can reject useful responses. Only send documents approved for processing by Gemini. The small synthetic benchmark does not estimate production accuracy.
 
 ## License
 
-A license has not yet been specified. Add a `LICENSE` file before distributing the project under an open-source license.
+No license has been specified. Contact [Pathan Adilsha Khan](https://github.com/PATHAN-0716) before redistribution.

@@ -1,0 +1,6 @@
+Policy: business-travel
+Effective: 2025-01-01
+
+Business travel requires prior written approval from the department manager.
+Book economy class for business flights.
+Submit travel expense claims with itemized receipts within 14 days of returning.

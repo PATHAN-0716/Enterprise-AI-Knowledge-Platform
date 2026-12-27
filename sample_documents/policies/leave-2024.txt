@@ -1,0 +1,4 @@
+Policy: annual-leave
+Effective: 2024-01-01
+
+Employees receive 18 days of paid annual leave per calendar year.

@@ -28,3 +28,8 @@ frontend/dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+**/.env
+**/.env.*
+*.zip
+*.backup_*.py

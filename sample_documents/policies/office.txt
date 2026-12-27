@@ -1,0 +1,6 @@
+Policy: office-hours
+Effective: 2025-01-01
+
+Office hours are 9 AM to 6 PM, Monday through Friday.
+The lunch break runs from 1 PM to 2 PM.
+The office is closed on Saturdays and Sundays.
