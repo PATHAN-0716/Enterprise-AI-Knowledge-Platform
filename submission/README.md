@@ -1,10 +1,10 @@
 # Interviewer submission
 
-- **Project** ? Folio ? Enterprise AI Knowledge Platform
-- **Candidate** ? Pathan Adilsha Khan
-- **Demo recording** ? Add `demo.mp4` in this folder or replace this line with the shared Loom link.
+- **Project** - Folio: Enterprise AI Knowledge Platform
+- **Candidate** - Pathan Adilsha Khan
+- **Demo recording** - Add `demo.mp4` in this folder or replace this line with the shared Loom link.
 
-[Run the application](../README.md#quick-start) ? [Final assignment results](../reports/assignment-results.md) ? [Calibration](../reports/calibration.md) ? [Broader test](../reports/enterprise-extractive.md)
+[Run the application](../README.md#quick-start) | [Final assignment results](../reports/assignment-results.md) | [Calibration](../reports/calibration.md) | [Broader test](../reports/enterprise-extractive.md)
 
 ## What changed
 
@@ -21,7 +21,7 @@ The original project already supported document uploads, search, and answers fro
 ## How I fixed it
 
 - **Use the applicable policy.** I added effective-date and approval checks so the older 18-day policy stays available for historical questions. The current question uses the approved 20-day policy.
-- **Check whether the passage answers the question.** I measured scores on six relevant and six irrelevant calibration questions and used the midpoint, ?3.949, as the starting retrieval cutoff. The motor example showed why I needed a separate check for the requested fact.
+- **Check whether the passage answers the question.** I measured scores on six relevant and six irrelevant calibration questions and used the midpoint, -3.949, as the starting retrieval cutoff. The motor example showed why I needed a separate check for the requested fact.
 - **Show the source directly.** I decided to remove answer generation from the final flow. A local model selects an exact excerpt, and Folio displays it with a citation. If the evidence is missing, or the question needs a personal record, the app replies **Please contact support**.
 
 The final assignment run passed all 15 questions. On a separate 72-question set, Folio correctly declined **22 of 22** unavailable questions and correctly quoted **35 of 50** supported answers. It still struggled with some calculations, paraphrases, and multi-passage questions. I kept those failures in the report.
