@@ -59,6 +59,7 @@ function Answer({ result }) {
     <p>{result.answer}</p>
     {result.sources.map(source => <details key={source.chunk_id}>
       <summary>{source.source_id} · {source.filename} {source.page_number ? " · p. " + source.page_number : ""}</summary>
+      {source.section && <strong>{source.section}</strong>}
       <p>{source.text}</p>
     </details>)}
     <div className="metrics">
@@ -67,6 +68,9 @@ function Answer({ result }) {
       <span>Gemini {result.gemini_called ? "called" : "skipped"}</span>
       <span>{Math.round(result.latency_ms)} ms</span>
     </div>
+    <details><summary>Answer details</summary>
+      <small>{result.reason?.replaceAll("_", " ")} | Search {result.retrieval_ms} ms | Generation {result.generation_ms} ms</small>
+    </details>
     {["provider_error","missing_credentials"].includes(result.reason) &&
       <small>Answer generation is unavailable. Check the backend configuration or try later.</small>}
   </section>;
@@ -167,7 +171,7 @@ export default function App() {
         {connected && !documents.length && <p>Upload your first document to start asking questions.</p>}
         {documents.map(doc => <details key={doc.document_id}>
           <summary><Icon name="file"/><span>{doc.filename}
-            <small>{doc.effective ? "Effective " + doc.effective : doc.chunks + " chunks"}</small>
+            <small>{doc.effective ? "Effective " + doc.effective : doc.chunks + " chunks"} {doc.version} {doc.status}</small>
           </span></summary>
           <div className="actions">
             <button disabled={!!busy} onClick={() => pick(doc.document_id)}>Replace</button>

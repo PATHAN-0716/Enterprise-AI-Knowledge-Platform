@@ -30,8 +30,9 @@ def test_dates_and_followup():
 def test_quotes():
     evidence = [{"text": "Employees receive 20 days."}]
     assert validate_answer("Employees receive 20 days. [S1]", evidence) == [0]
+    assert validate_answer("20 days. [S1]", evidence) == [0]
     for answer in ("Employees receive 18 days. [S1]", "Employees receive 20 days. [S2]",
-                   "Employees receive 20 days.", "20 days. [S1]"):
+                   "Employees receive 20 days.", "Employees receive 20 years. [S1]"):
         assert not validate_answer(answer, evidence)
 
 

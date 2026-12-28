@@ -23,6 +23,8 @@ def list_documents():
             "document_id": doc_id,
             "filename": chunk["filename"],
             "chunks": 0,
+            "status": chunk.get("status"),
+            "version": chunk.get("version"),
             "policy": chunk.get("policy"),
             "effective": chunk.get("effective"),
         })

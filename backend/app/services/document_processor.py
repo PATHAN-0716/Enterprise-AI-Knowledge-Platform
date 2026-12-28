@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from docx import Document
+from docx.text.paragraph import Paragraph
 from fastapi import HTTPException
 from pypdf import PdfReader
 
@@ -35,19 +36,17 @@ def extract_document(file_path: Path) -> dict:
         elif extension == ".docx":
             document = Document(str(file_path))
 
-            parts = [
-                paragraph.text.strip()
-                for paragraph in document.paragraphs
-                if paragraph.text.strip()
-            ]
-
-            for table in document.tables:
-                for row in table.rows:
-                    cells = [
-                        cell.text.strip().replace("\n", " ")
-                        for cell in row.cells
-                    ]
-                    parts.append(" | ".join(cells))
+            parts = []
+            for block in document.iter_inner_content():
+                if isinstance(block, Paragraph):
+                    text = block.text.strip()
+                    if text:
+                        style = block.style.name if block.style else ""
+                        prefix = "# " if style.startswith("Heading") else "- " if style.startswith("List") else ""
+                        parts.append(prefix + text)
+                else:
+                    for row in block.rows:
+                        parts.append(" | ".join(cell.text.strip().replace("\n", " ") for cell in row.cells))
 
             pages.append({
                 "page_number": None,
