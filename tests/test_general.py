@@ -1,7 +1,8 @@
 ﻿import pytest
 from backend.app.services import rag_service as rag
-from backend.app.services.policy import PERSONAL, current_chunks, metadata, reference_date, validate_answer
-from backend.app.services.evidence import numbers_valid, sufficient, relevant
+from backend.app.services.policy import PERSONAL, current_chunks, metadata, reference_date
+from backend.app.services.evidence import relevant
+from backend.app.services.extractive import supported, question_parts
 
 
 def test_versions():
@@ -16,7 +17,7 @@ def test_versions():
 def test_short_relevance_and_missing_period():
     row = dict(text="May sales reached 100", cosine=.65, rerank_score=-4.6)
     assert relevant("May sales?", row)
-    assert not sufficient("June sales?", [row])
+    assert not supported("June sales?", dict(row=row, excerpt=row["text"], margin=8), 1.2)
     assert not relevant("Which engine?", dict(row, cosine=.1))
 
 
@@ -26,13 +27,19 @@ def test_first_person():
     assert PERSONAL.search("What is the status of my application?")
 
 
-def test_math_and_paraphrases():
-    facts = [{"text": "Batch A contains 12 items."}, {"text": "Batch B contains 8 items."}]
-    assert validate_answer("Batch A contains 12 items and batch B contains 8 items. [S1] [S2]", facts) == [0, 1]
-    assert validate_answer("Total items 12 + 8 = 20 [S1] [S2]", facts) == [0, 1]
-    assert not numbers_valid("12 + 8 = 23", "12 and 8", "")
-    assert not numbers_valid("12 / 0 = 2", "12 and 0", "")
-    assert not numbers_valid("12 + 9 = 21", "12 and 8", "")
+def test_cannot_quote_an_invented_passage():
+    row = dict(text="Batch A contains 12 items.", rerank_score=6, cosine=.8)
+    assert not supported("How many items in batch A?",
+                         dict(row=row, excerpt="Batch A contains 14 items.", margin=15), 1.2)
+
+
+def test_explicit_action_and_compound():
+    text = "Notify customers within 20 minutes of outage confirmation."
+    row = dict(text=text, rerank_score=6, cosine=.8)
+    assert not supported("How long to fix an outage?", dict(row=row, excerpt=text, margin=8), 1.2)
+    assert question_parts("What do red and green signals mean?") == [
+        "What do red signals mean?", "What do green signals mean?",
+    ]
 
 
 def test_sections():
@@ -42,11 +49,28 @@ def test_sections():
     assert all(len(rag.embedding_model.tokenizer.tokenize(text)) < 256 for _, text in pieces)
 
 
-def test_outage(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "offline")
-    row = dict(text="Alpha has 9 seats.", rerank_score=6, id="a")
-    monkeypatch.setattr(rag, "hybrid_search", lambda q: [row])
-    def fail(_):
-        raise TimeoutError()
-    monkeypatch.setattr(rag, "generate_gemini_answer", fail)
-    assert rag.answer_question("Alpha seats?")["reason"] == "provider_error"
+def test_local_answerability(monkeypatch):
+    row = dict(text="The motor uses 24 V.", rerank_score=8, cosine=.6, id="a",
+               filename="manual.txt", page_number=2)
+    monkeypatch.setattr(rag, "hybrid_search", lambda _: [row])
+    monkeypatch.setattr(rag, "extract_candidates", lambda *args: [
+        dict(row=row, excerpt=row["text"], margin=-5.0)
+    ])
+    result = rag.answer_question("How long is the motor warranty?")
+    assert result["reason"] == "no_supported_excerpt"
+    assert result["answer"] == "Please contact support"
+    assert not result["sources"] and not result["gemini_called"]
+
+
+def test_quote_is_verbatim(monkeypatch):
+    row = dict(text="The motor uses 24 V.", rerank_score=8, cosine=.6, id="a",
+               filename="manual.txt", page_number=2)
+    monkeypatch.setattr(rag, "hybrid_search", lambda _: [row])
+    monkeypatch.setattr(rag, "extract_candidates", lambda *args: [
+        dict(row=row, excerpt=row["text"], margin=8.0)
+    ])
+    result = rag.answer_question("What voltage does the motor use?")
+    assert result["answer"] == "The motor uses 24 V. [S1]"
+    assert result["sources"][0]["excerpt"] == row["text"]
+    assert result["sources"][0]["page_number"] == 2
+    assert result["generation_ms"] == 0 and not result["gemini_called"]

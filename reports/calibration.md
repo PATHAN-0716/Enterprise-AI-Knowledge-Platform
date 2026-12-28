@@ -1,4 +1,4 @@
-# Calibration
+# Retrieval and answer calibration
 
 Cutoff -3.948604077100754
 
@@ -16,3 +16,11 @@ What is the parking fee? | False | -11.211170196533203
 How much is the relocation bonus? | False | -10.978293418884277
 What is the maternity leave allowance? | False | -7.753517150878906
 What is the hotel reimbursement cap? | False | -11.12727165222168
+
+## How these scores were used
+
+The strongest irrelevant match scored **?7.754**. The weakest relevant match scored **?0.144**. Their midpoint is **?3.949**, the starting relevance cutoff. The reranker scores are raw ranking signals. They are not confidence percentages.
+
+One cutoff did not transfer cleanly across subject areas. For example, a May sales report was a strong match for a question about June sales, despite containing no June figure. The final app also checks whether a local answer-extraction model can point to a specific excerpt. It normally requires a 1.2-point margin over the model's no-answer score. That threshold is separate from search relevance and still requires supported evidence.
+
+[Cross-domain experiments and raw calibration rows](archive.md)

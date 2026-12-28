@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const paths = {
   book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   add: "M12 5v14M5 12h14",
@@ -57,7 +57,7 @@ function Answer({ result }) {
   return <section className="answer">
     <b><Icon name="book"/> Folio</b>
     <p>{result.answer}</p>
-    {result.sources.map(source => <details key={source.chunk_id}>
+    {result.sources.map(source => <details key={source.source_id}>
       <summary>{source.source_id} · {source.filename} {source.page_number ? " · p. " + source.page_number : ""}</summary>
       {source.section && <strong>{source.section}</strong>}
       <p>{source.text}</p>
@@ -65,14 +65,12 @@ function Answer({ result }) {
     <div className="metrics">
       {result.context_topic && <span>Topic · {result.context_topic}</span>}
       <span>Score {result.score?.toFixed(3) ?? "—"}</span>
-      <span>Gemini {result.gemini_called ? "called" : "skipped"}</span>
+      {result.sources.length > 0 && <span>Document excerpt</span>}
       <span>{Math.round(result.latency_ms)} ms</span>
     </div>
     <details><summary>Answer details</summary>
-      <small>{result.reason?.replaceAll("_", " ")} | Search {result.retrieval_ms} ms | Generation {result.generation_ms} ms</small>
+      <small>{result.reason?.replaceAll("_", " ")} | Search {result.retrieval_ms} ms | Excerpt selection {result.extraction_ms ?? 0} ms</small>
     </details>
-    {["provider_error","missing_credentials"].includes(result.reason) &&
-      <small>Answer generation is unavailable. Check the backend configuration or try later.</small>}
   </section>;
 }
 
@@ -91,7 +89,10 @@ export default function App() {
 
   async function refresh(signal) {
     try {
-      const data = await request("/documents/", {signal});
+      const timeout = AbortSignal.timeout(8000);
+      const librarySignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      const data = await request("/documents/", {signal: librarySignal});
+      if (!Array.isArray(data.documents)) throw new Error("Invalid document library response.");
       setDocuments(data.documents);
       setConnected(true);
     } catch {

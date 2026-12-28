@@ -5,7 +5,7 @@ from backend.app.services import rag_service as rag
 from backend.app.services.storage_service import UPLOAD_DIR
 
 
-def test_lifecycle(monkeypatch):
+def test_lifecycle():
     def files(text):
         return {"file": ("test.txt", text.encode())}
 
@@ -23,11 +23,10 @@ def test_lifecycle(monkeypatch):
         assert client.get(f"/documents/{first}/text").json()["pages"][0]["text"] == old
         question = "How many days of annual leave do employees receive?"
         assert [c["document_id"] for c in rag.hybrid_search(question)] == [second]
-        monkeypatch.setenv("GEMINI_API_KEY", "unused")
-        monkeypatch.setattr(rag, "generate_gemini_answer", lambda prompt: new.splitlines()[-1] + " [S1]")
         response = client.post("/chat/", json={"question": question}).json()
         assert response["sources"][0]["effective"] == "2026-01-01"
-        assert "20 days" in response["answer"]
+        assert response["answer"] == new.splitlines()[-1] + " [S1]"
+        assert response["gemini_called"] is False
         path = f"/documents/{second}"
         assert client.put(path, files=files(" ")).status_code == 422
         assert rag.collection.count() == 2

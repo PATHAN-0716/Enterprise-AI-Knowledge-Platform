@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 .venv/
 venv/
 __pycache__/
@@ -33,3 +33,6 @@ Thumbs.db
 **/.env.*
 *.zip
 *.backup_*.py
+
+# Generated evaluation runs
+.artifacts/

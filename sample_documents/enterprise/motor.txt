@@ -1,0 +1,11 @@
+# R7 motor installation
+Use an 8 mm hex key to fasten the R7 motor bracket.
+Feed the R7 motor from a 24 V DC power supply.
+Use mounting screws with a maximum torque of 6 Nm.
+# R7 cleaning and storage
+Disconnect the R7 motor from power before cleaning.
+Wipe the housing with a dry microfiber cloth.
+Store R7 between 5 and 35 degrees Celsius.
+# R7 diagnostics
+A steady amber indicator means standby.
+A blinking amber indicator means overload.

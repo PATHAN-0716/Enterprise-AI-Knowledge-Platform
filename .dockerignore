@@ -1,4 +1,4 @@
-﻿.venv
+.venv
 **/__pycache__
 **/*.pyc
 .git
@@ -17,3 +17,11 @@ frontend/dist
 **/.env.*
 *.zip
 *.backup_*.py
+
+# Reviewer materials and local test output
+.artifacts/
+submission/
+reports/
+sample_documents/
+scripts/
+tests/

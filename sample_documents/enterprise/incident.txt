@@ -1,0 +1,10 @@
+# Incident severity
+An outage that blocks order placement for every customer is severity 1.
+An outage in an internal reporting dashboard with a workaround is severity 3.
+# Incident communication
+The service desk pages the on-call incident manager for severity 1.
+Send the first severity 1 customer update within 20 minutes of incident confirmation.
+The communications lead owns customer updates.
+# Incident review
+A severity 1 incident requires a written review within five business days.
+The incident commander is responsible for publishing the review.

@@ -1,0 +1,10 @@
+# Cash position
+North ledger held USD 14.2 million at the close of March.
+South ledger held USD 8.3 million at the close of March.
+# Controls
+Payments above USD 75,000 require dual treasury approval.
+Daily reconciliation starts at 17:30 UTC.
+The variance tolerance for reconciliation is USD 250.
+# Funding
+The emergency credit facility has a USD 2 million limit.
+The facility may be drawn only after the controller has signed off.

@@ -1,0 +1,11 @@
+# Supplier registration
+Register vendors through the Meridian supplier workspace.
+Supplier onboarding requires a commercial registration certificate and bank verification letter.
+The first review is handled by procurement operations.
+# Purchase orders
+Purchase orders must be issued before delivery.
+Suppliers must quote the order reference on every invoice.
+Purchase orders above USD 25,000 also require finance approval.
+# Invoice payment
+Standard suppliers are paid 45 calendar days after receipt of a valid invoice.
+An invoice submitted without the order reference is returned for correction.

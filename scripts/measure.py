@@ -12,7 +12,9 @@ def run():
             path = Path(tmp, key + ".txt")
             path.write_text(body)
             r.index_document(path, key, path.name)
-        with Path("reports/signals.csv").open("x", encoding="utf8") as f:
+        output = Path(".artifacts/evaluation/signals.csv")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("x", encoding="utf8") as f:
             print("question,expected,found,logit,cosine", file=f)
             for key, (_, cases) in CAL.items():
                 for q, expected in cases:

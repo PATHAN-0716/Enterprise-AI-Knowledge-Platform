@@ -1,0 +1,10 @@
+# Job submissions
+The Atlas worker API accepts job submissions at POST /v2/jobs.
+Job requests require a service account token.
+The API returns HTTP 409 when the job key is already in use.
+# Maintenance
+Atlas service has a change freeze on Fridays.
+The maintenance window starts on Sunday at 02:00 UTC.
+# Backups
+Database snapshots are retained for 21 days.
+Atlas restores encrypted database snapshots to the staging environment first.

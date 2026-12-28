@@ -1,0 +1,10 @@
+# Pilot program enrollment
+The Delta field trial enrolled 84 participants.
+Sessions took place in the Bergen laboratory.
+# Apparatus and schedule
+The Delta field trial used an optical motion sensor.
+Each observation session lasted 30 minutes.
+The study used two sessions per participant.
+# Records
+The research team stored anonymized observations in Parquet files.
+Only the research lead may approve data exports.

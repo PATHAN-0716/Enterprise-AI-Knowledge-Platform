@@ -1,6 +1,5 @@
 """Pure policy decisions shared by ingestion, retrieval and chat."""
 import re
-from backend.app.services.evidence import terms, numbers_valid
 from datetime import date
 
 SUPPORT = "Please contact support"
@@ -80,44 +79,3 @@ def resolve_question(question, previous="", history=None):
         if re.fullmatch(r"[\w -]{3,75}", topic) and topic.lower() not in ("when", "why", "how"):
             return f"{topic}: {question}"
     return question
-
-
-def validate_answer(answer, sources, question=""):
-    """Check every cited line independently. Lexical support is a proxy for entailment."""
-    indices = []
-    for line in answer.strip().splitlines():
-        match = re.fullmatch(r"(.+?)\s+((?:\[S[1-9]\d{0,2}\]\s*)+)\.?", line.strip())
-        if not match:
-            return []
-        claim, labels = match.groups()
-        refs = [int(n)-1 for n in re.findall(r"\d+", labels)]
-        if any(i >= len(sources) for i in refs) or re.search(r"\[S\d", claim):
-            return []
-        evidence = "\n".join(sources[i]["text"] for i in refs)
-        if INJECTION.search(claim) or claim.lower().startswith(("policy:", "effective:", "status:", "version:")):
-            return []
-        if not numbers_valid(claim, evidence, question):
-            return []
-        if claim not in evidence.splitlines():
-            # Keep units attached to numbers when paraphrasing.
-            for unit in re.findall(r"\d+\s+([A-Za-z]+)", claim):
-                if unit.lower() not in ("is", "are", "and", "in", "for", "of", "to") and unit.lower() not in evidence.lower():
-                    return []
-            words = terms(claim)
-            if "=" in claim:
-                # The equation was checked separately. Its computed value can be new.
-                words = {word for word in words if not word.isdecimal()}
-                words -= {"total", "difference", "sum", "result"}
-            if not words or len(words & terms(evidence)) < 0.6 * len(words):
-                return []
-            if re.search(r"\b(your|you have|you received)\b", claim, re.I):
-                return []
-            neg = r"\b(never|not|no|cannot|prohibited)\b"
-            if bool(re.search(neg, claim, re.I)) != bool(re.search(neg, evidence, re.I)):
-                return []
-        if question and terms(question) & terms(evidence) and not (
-                terms(claim) & terms(question) or re.search(r"\d", claim)
-                or any(terms(question) & terms(part) for part in evidence.splitlines() if claim in part)):
-            return []
-        indices.extend(i for i in refs if i not in indices)
-    return indices

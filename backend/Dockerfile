@@ -1,4 +1,4 @@
-﻿FROM python:3.12-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -8,7 +8,9 @@ WORKDIR /app
 
 COPY backend/requirements.txt /app/requirements.txt
 
-RUN pip install --upgrade pip && pip install -r /app/requirements.txt
+# The local Docker service runs on CPU. Install the smaller CPU PyTorch wheel first.
+RUN python -m pip install --index-url https://download.pytorch.org/whl/cpu torch \
+    && python -m pip install -r /app/requirements.txt
 
 COPY backend /app/backend
 

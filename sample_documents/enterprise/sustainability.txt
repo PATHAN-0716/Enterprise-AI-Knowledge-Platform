@@ -1,0 +1,10 @@
+# Plant East
+Plant East consumed 480 MWh of electricity in April.
+Plant East recycled 36 tonnes of packaging in April.
+# Plant West
+Plant West consumed 320 MWh of electricity in April.
+Plant West recycled 24 tonnes of packaging in April.
+# Reporting standard
+The sustainability team submits monthly totals by the seventh business day.
+Energy consumption is measured from utility meters.
+Packaging weight is measured at the recycling contractor.

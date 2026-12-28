@@ -1,5 +1,7 @@
 """Run against a private copy of the backend. Only synthetic policies enter the index."""
 import logging
+from contextlib import nullcontext
+from types import SimpleNamespace
 import os
 from datetime import datetime
 import shutil
@@ -13,13 +15,14 @@ from scripts.cases import CALIBRATION, CASES, SUPPORT
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def evaluate(label, source):
+def evaluate(label, source, output):
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    report = ROOT / "reports" / f"{label}-{stamp}.md"
-    report.parent.mkdir(exist_ok=True)
+    report = output / f"{label}-{stamp}.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
     print(report)
     logging.disable(logging.CRITICAL)
-    load_dotenv(ROOT / "backend/app/.env")
+    if label == "baseline":
+        load_dotenv(ROOT / "backend/app/.env")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         os.environ["RAG_DATA_DIR"] = tmp
         app = Path(tmp) / "backend/app"
@@ -41,14 +44,18 @@ def evaluate(label, source):
             report.write_text("\n".join(lines), encoding="utf8")
             print("cutoff", threshold, flush=True)
             return
-        from google.genai.models import Models
-        generate = Models.generate_content
+        def provider_spy():
+            if label == "baseline":
+                from google.genai.models import Models
+                return patch.object(Models, "generate_content", autospec=True,
+                                    side_effect=Models.generate_content)
+            return nullcontext(SimpleNamespace(call_count=0))
         lines = [f"# {label} evaluation", "",
                  "Question | Expected | Actual | Result | Top logit | Gemini attempts | Decision",
                  "---|---|---|---|---|---|---"]
         passed = 0
         for question, expected in CASES:
-            with patch.object(Models, "generate_content", autospec=True, side_effect=generate) as calls:
+            with provider_spy() as calls:
                 result = {"sources": []}
                 try:
                     result = rag.answer_question(question)
@@ -61,6 +68,8 @@ def evaluate(label, source):
                     reason = "exception"
                     answer = f"ERROR {type(err).__name__} {getattr(err, 'code', '')}"
                     score = rag.hybrid_search(question)[0]["rerank_score"]
+                if label == "final" and result.get("gemini_called"):
+                    raise RuntimeError("Local evaluation reported a provider call.")
                 ok = (answer == SUPPORT and not calls.call_count if expected == SUPPORT else
                       expected.lower() in answer.lower() and "18 days" not in answer and bool(result["sources"]))
                 passed += ok
@@ -75,5 +84,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["baseline", "final", "calibrate"])
     parser.add_argument("--source", type=Path, default=ROOT)
+    parser.add_argument("--output", type=Path, default=ROOT / ".artifacts" / "evaluation",
+                        help="Directory for timestamped evaluation results")
     args = parser.parse_args()
-    evaluate(args.mode, args.source)
+    evaluate(args.mode, args.source, args.output)

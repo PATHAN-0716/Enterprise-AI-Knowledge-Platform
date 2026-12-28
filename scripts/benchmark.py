@@ -1,9 +1,10 @@
-"""Offline generation substitute for matched retrieval regressions. No SDK calls."""
+"""Local answer evaluation and an offline adapter for older generation-based revisions."""
 import json
 import os
 import re
 import sys
 import tempfile
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -24,7 +25,8 @@ def quote(prompt):
 def run(split, source=None):
     data = {"dev": DEV, "hold": HOLD, "cal": CAL}[split]
     label = "previous" if source else "upgrade"
-    report = Path("reports") / f"{split}-{label}-{datetime.now():%Y%m%d-%H%M%S}.md"
+    report = Path(".artifacts/evaluation") / f"{split}-{label}-{datetime.now():%Y%m%d-%H%M%S}.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         os.environ["RAG_DATA_DIR"] = tmp
         os.environ["GEMINI_API_KEY"] = "offline"
@@ -38,28 +40,34 @@ def run(split, source=None):
             rag.index_document(path, key, path.name)
         rows = []
         support = "Please contact support"
-        with patch.object(rag, "generate_gemini_answer", side_effect=quote) as stub:
+        legacy = hasattr(rag, "generate_gemini_answer")
+        generator = patch.object(rag, "generate_gemini_answer", side_effect=quote) if legacy else nullcontext()
+        with generator as stub:
             for key, (_, cases) in data.items():
                 for q, target, *history in cases:
-                    stub.reset_mock()
+                    if stub is not None:
+                        stub.reset_mock()
                     with patch.object(rag, "hybrid_search", wraps=rag.hybrid_search) as search:
                         result = rag.answer_question(q, history=history[0] if history else [])
                     answer = result["answer"]
                     # Re-run first search outside the timed request to measure recall.
                     hits = rag.hybrid_search(search.call_args_list[0].args[0]) if search.called else []
                     hit = any(c["document_id"] == key for c in hits)
-                    exact = any(answer == line + " [" + s["source_id"] + "]"
-                                for s in result["sources"] for line in s["text"].splitlines())
-                    ok = (answer == support and not stub.called if target == "-" else
+                    exact = any(answer == excerpt + " [" + s["source_id"] + "]" and excerpt in s["text"]
+                                for s in result["sources"]
+                                for excerpt in ([s["excerpt"]] if "excerpt" in s else s["text"].splitlines()))
+                    called = bool(stub and stub.called)
+                    ok = (answer == support and not called if target == "-" else
                           target.lower() in answer.lower() and exact and any(
                               s["filename"] == key + ".txt" for s in result["sources"]))
                     rows.append((q, target, answer, ok, result["score"], result["reason"],
-                                 stub.called, hit, exact, result["latency_ms"]))
+                                 called, hit, exact, result["latency_ms"]))
         positives = [r for r in rows if r[1] != "-"]
         negatives = [r for r in rows if r[1] == "-"]
         answered = [r for r in rows if r[2] != support]
-        stats = [f"# {split} {label} | Offline quote stub", "",
-                 "Real local retrieval. Zero Gemini calls. The stub cannot reason or compute.",
+        mode = "Offline quote stub" if legacy else "Local excerpt selection"
+        stats = [f"# {split} {label} | {mode}", "",
+                 "Real local retrieval. Zero Gemini calls.",
                  f"- Expected substring and source or clean refusal {sum(r[3] for r in rows)}/{len(rows)}",
                  f"- Target document in first top five {sum(r[7] for r in positives)}/{len(positives)}",
                  f"- False refusals {sum(r[2] == support for r in positives)}/{len(positives)}",

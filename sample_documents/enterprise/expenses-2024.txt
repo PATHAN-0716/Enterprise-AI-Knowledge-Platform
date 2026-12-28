@@ -1,0 +1,8 @@
+Policy: field-expenses
+Effective: 2024-01-01
+Version: 1
+Status: approved
+
+# Field expenses
+The meal allowance for field assignments is USD 30 per day.
+Claims must be submitted within 10 calendar days.

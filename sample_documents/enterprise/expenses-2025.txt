@@ -1,0 +1,10 @@
+Policy: field-expenses
+Effective: 2025-01-01
+Version: 2
+Status: approved
+
+# Field expenses
+The meal allowance for field assignments is USD 48 per day.
+Claims must be submitted within 15 calendar days.
+Include an itemized receipt for any single purchase above USD 20.
+Claims are submitted through the Ember expense portal.
