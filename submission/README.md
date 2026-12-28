@@ -1,8 +1,8 @@
 # Interviewer submission
 
-- **Project** ? Folio ? Enterprise AI Knowledge Platform
-- **Candidate** ? Pathan Adilsha Khan
-- **Demo recording** ? Add `demo.mp4` in this folder or replace this line with the shared Loom link.
+repo link:https://github.com/PATHAN-0716/Enterprise-AI-Knowledge-Platform
+- **Candidate**  Pathan Adilsha Khan
+- **Demo recording loom link** -https://www.loom.com/share/79bd36d2e13946e69b93d9929f5ba38a
 
 [Run the application](../README.md#quick-start) ? [Final assignment results](../reports/assignment-results.md) ? [Calibration](../reports/calibration.md) ? [Broader test](../reports/enterprise-extractive.md)
 
